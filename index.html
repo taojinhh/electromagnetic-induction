@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>전자기 유도 모의실험 - 자석과 코일</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family:'Malgun Gothic','맑은 고딕',sans-serif;
+    background:#eef3f8; color:#233; min-height:100vh;
+  }
+  header {
+    background:linear-gradient(135deg,#1e6fb8,#3aa0d8);
+    color:#fff; padding:14px 24px;
+  }
+  header h1 { font-size:1.3rem; }
+  header p { font-size:.85rem; opacity:.92; margin-top:4px; }
+  .wrap {
+    display:flex; gap:14px; padding:14px; max-width:1280px; margin:0 auto;
+    align-items:flex-start; flex-wrap:wrap;
+  }
+  .sim-panel {
+    flex:1 1 620px; background:#fff; border-radius:12px;
+    box-shadow:0 2px 8px rgba(0,0,0,.08); padding:10px;
+  }
+  canvas { width:100%; height:auto; display:block; touch-action:none; cursor:grab; border-radius:8px; }
+  aside {
+    flex:0 1 330px; display:flex; flex-direction:column; gap:12px; min-width:280px;
+  }
+  .card {
+    background:#fff; border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.08); padding:14px;
+  }
+  .card h2 { font-size:.95rem; color:#1e6fb8; margin-bottom:10px; }
+  .btn-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  button {
+    padding:9px 6px; border:none; border-radius:8px; font-size:.85rem; font-weight:bold;
+    cursor:pointer; font-family:inherit; transition:transform .1s, box-shadow .1s;
+  }
+  button:hover { transform:translateY(-1px); box-shadow:0 2px 6px rgba(0,0,0,.15); }
+  button:disabled { opacity:.45; cursor:default; transform:none; box-shadow:none; }
+  .bN  { background:#e8453c; color:#fff; }
+  .bS  { background:#2b6fd4; color:#fff; }
+  .bGray { background:#5c6b7a; color:#fff; }
+  .bFlip { background:#f0a020; color:#fff; }
+  .chk { display:flex; align-items:center; gap:8px; font-size:.87rem; padding:4px 0; cursor:pointer; }
+  .chk input { width:17px; height:17px; accent-color:#1e6fb8; cursor:pointer; }
+  #status {
+    font-size:.9rem; line-height:1.65; min-height:110px;
+    background:#f4f8fc; border-left:4px solid #1e6fb8; border-radius:6px; padding:10px 12px;
+  }
+  #status b.red { color:#d02020; } #status b.blue { color:#2b6fd4; }
+  #status b.green { color:#1a8a3c; } #status b.purple { color:#a020c0; }
+  .legend { font-size:.8rem; line-height:1.9; }
+  .legend span { display:inline-block; width:26px; height:5px; border-radius:3px; vertical-align:middle; margin-right:6px; }
+  .footer-tip { font-size:.78rem; color:#667; padding:0 14px 14px; max-width:1280px; margin:0 auto; }
+  .copyright {
+    text-align:center; font-size:.8rem; color:#8894a0;
+    padding:14px 0 18px; border-top:1px solid #dde5ec; margin-top:6px;
+  }
+</style>
+</head>
+<body oncontextmenu="return false" onselectstart="return false" ondragstart="return false">
+<header>
+  <h1>⚡ 전자기 유도 모의실험 — 자석, 코일, 검류계</h1>
+  <p>자석을 마우스(손가락)로 잡고 <b>위·아래로 움직여</b> 보세요. 검류계 바늘의 움직임과 자기장·유도 전류의 방향을 관찰해 봅시다.</p>
+</header>
+
+<div class="wrap">
+  <div class="sim-panel">
+    <canvas id="cv" width="900" height="620"></canvas>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h2>▶ 자동 실험 (교과서 4가지 경우)</h2>
+      <div class="btn-grid">
+        <button class="bN" onclick="runDemo('N',true)">N극을 가까이</button>
+        <button class="bN" onclick="runDemo('N',false)">N극을 멀리</button>
+        <button class="bS" onclick="runDemo('S',true)">S극을 가까이</button>
+        <button class="bS" onclick="runDemo('S',false)">S극을 멀리</button>
+      </div>
+      <div class="btn-grid" style="margin-top:8px;">
+        <button class="bFlip" onclick="flipMagnet()">🔄 자석 뒤집기</button>
+        <button class="bGray" onclick="resetSim()">↺ 초기화</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>👁 표시 옵션</h2>
+      <label class="chk"><input type="checkbox" id="showField" checked> 자석의 자기장 (보라색)</label>
+      <label class="chk"><input type="checkbox" id="showInduced" checked> 코일의 유도 자기장 (초록색)</label>
+      <label class="chk"><input type="checkbox" id="showCurrent" checked> 유도 전류의 방향 (빨간색)</label>
+    </div>
+
+    <div class="card">
+      <h2>📋 관찰 결과</h2>
+      <div id="status">자석이 정지해 있습니다.<br>자기선속의 변화가 없으므로 유도 전류가 흐르지 않고, 검류계 바늘은 <b>0(가운데)</b>을 가리킵니다.</div>
+    </div>
+
+    <div class="card legend">
+      <h2>🎨 범례</h2>
+      <span style="background:#a020c0"></span> 자석의 자기장 (N극에서 나와 S극으로)<br>
+      <span style="background:#1a8a3c"></span> 코일에 유도된 자기장 (렌츠 법칙)<br>
+      <span style="background:#d02020"></span> 유도 전류의 방향<br>
+      <span style="background:#f0a020"></span> 자석의 운동 방향
+    </div>
+  </aside>
+</div>
+
+<p class="footer-tip">💡 자석을 <b>빠르게</b> 움직일수록, 그리고 코일에 <b>가까울수록</b> 바늘이 크게 움직입니다. 자석이 멈추면 (코일 속에 있어도) 전류가 흐르지 않는 것도 확인해 보세요!</p>
+
+<footer class="copyright">All Rights Reserved (무단 전재 및 재배포 금지)</footer>
+
+<script>
+'use strict';
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+// 구형 브라우저용 roundRect 폴리필
+if(!ctx.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r){
+    if(typeof r === 'number') r = [r,r,r,r];
+    while(r.length < 4) r.push(r[r.length-1] || 0);
+    this.moveTo(x+r[0], y);
+    this.lineTo(x+w-r[1], y); this.arcTo(x+w, y, x+w, y+r[1], r[1]);
+    this.lineTo(x+w, y+h-r[2]); this.arcTo(x+w, y+h, x+w-r[2], y+h, r[2]);
+    this.lineTo(x+r[3], y+h); this.arcTo(x, y+h, x, y+h-r[3], r[3]);
+    this.lineTo(x, y+r[0]); this.arcTo(x, y, x+r[0], y, r[0]);
+    return this;
+  };
+}
+
+/* ---------- 상수 (장면 좌표) ---------- */
+const MAG_X = 240, MAG_W = 60, MAG_H = 130;
+const MAG_MIN_Y = 125, MAG_MAX_Y = 400;        // 자석 중심 y 범위
+const COIL_CX = 240, COIL_RX = 62, COIL_RY = 15;
+const COIL_TOP = 400, COIL_BOT = 530;
+const MET_CX = 640, MET_CY = 290, MET_R = 74;  // 검류계
+const MET_PIVOT = { x: MET_CX, y: MET_CY + 32 };
+
+/* ---------- 상태 ---------- */
+let magY = 180;            // 자석 중심 y
+let bottomPole = 'N';      // 코일을 향한 아래쪽 극
+let vSm = 0;               // 부드럽게 처리한 속도 (px/s, 아래 +)
+let needle = 0;            // 바늘 편향 -1 ~ +1
+let dotOffset = 0;         // 전류 점 애니메이션 위치
+let dragging = false, dragOffY = 0, lastY = magY, lastT = performance.now();
+let demo = null;           // {pole, startY, endY, t0, dur}
+let lastEventText = null;
+
+/* ---------- 전선 경로 ---------- */
+// 회로 순환 방향: 코일 → A선 → 검류계 → B선 → 코일
+const wireA = [[206,535],[206,592],[600,592],[600,362]];             // 코일 왼쪽 → 검류계 왼쪽 단자
+const wireB = [[680,362],[680,562],[274,562],[274,535]];             // 검류계 오른쪽 단자 → 코일 오른쪽
+function pathLen(p){ let L=0; for(let i=1;i<p.length;i++) L+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]); return L; }
+const lenA = pathLen(wireA), lenB = pathLen(wireB);
+function pointAt(p, d){
+  for(let i=1;i<p.length;i++){
+    const seg = Math.hypot(p[i][0]-p[i-1][0], p[i][1]-p[i-1][1]);
+    if(d <= seg){ const t=d/seg; return [p[i-1][0]+(p[i][0]-p[i-1][0])*t, p[i-1][1]+(p[i][1]-p[i-1][1])*t]; }
+    d -= seg;
+  }
+  return p[p.length-1];
+}
+
+/* ---------- 그리기 도우미 ---------- */
+function arrow(x1,y1,x2,y2,color,w,headLen){
+  headLen = headLen || 9;
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = w;
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  const a = Math.atan2(y2-y1, x2-x1);
+  ctx.beginPath();
+  ctx.moveTo(x2,y2);
+  ctx.lineTo(x2-headLen*Math.cos(a-0.45), y2-headLen*Math.sin(a-0.45));
+  ctx.lineTo(x2-headLen*Math.cos(a+0.45), y2-headLen*Math.sin(a+0.45));
+  ctx.closePath(); ctx.fill();
+}
+function arrowHeadOnPath(x,y,angle,color,size){
+  size = size || 10;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x + size*Math.cos(angle), y + size*Math.sin(angle));
+  ctx.lineTo(x + size*Math.cos(angle+2.5), y + size*Math.sin(angle+2.5));
+  ctx.lineTo(x + size*Math.cos(angle-2.5), y + size*Math.sin(angle-2.5));
+  ctx.closePath(); ctx.fill();
+}
+function label(text,x,y,color,size,align){
+  ctx.fillStyle = color; ctx.font = 'bold ' + (size||14) + 'px "Malgun Gothic",sans-serif';
+  ctx.textAlign = align||'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text,x,y);
+}
+
+/* ---------- 물리 ---------- */
+function proximity(){ // 자석 아래끝이 코일에 가까울수록 1에 접근
+  const gap = Math.max(0, COIL_TOP - (magY + MAG_H/2));
+  return 1/(1 + Math.pow(gap/90, 2));
+}
+function poleSign(){ return bottomPole==='N' ? 1 : -1; }
+
+/* ---------- 장면 그리기 ---------- */
+function drawCoil(){
+  // 원통(투명한 관)
+  ctx.fillStyle = 'rgba(210,225,240,.45)';
+  ctx.strokeStyle = '#9ab0c4'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(COIL_CX, COIL_BOT, COIL_RX-8, COIL_RY-3, 0, 0, Math.PI);
+  ctx.lineTo(COIL_CX-COIL_RX+8, COIL_TOP);
+  ctx.ellipse(COIL_CX, COIL_TOP, COIL_RX-8, COIL_RY-3, 0, Math.PI, Math.PI*2);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // 위쪽 입구
+  ctx.beginPath();
+  ctx.ellipse(COIL_CX, COIL_TOP, COIL_RX-8, COIL_RY-3, 0, 0, Math.PI*2);
+  ctx.stroke();
+
+  // 코일 감은 선 (뒤쪽 반)
+  ctx.strokeStyle = '#d9a066'; ctx.lineWidth = 5;
+  for(let y = COIL_TOP+12; y <= COIL_BOT-8; y += 19){
+    ctx.beginPath(); ctx.ellipse(COIL_CX, y-4, COIL_RX, COIL_RY, 0, Math.PI, Math.PI*2); ctx.stroke();
+  }
+  // 코일 감은 선 (앞쪽 반)
+  ctx.strokeStyle = '#b06a2c'; ctx.lineWidth = 6;
+  const frontYs = [];
+  for(let y = COIL_TOP+12; y <= COIL_BOT-8; y += 19){
+    frontYs.push(y);
+    ctx.beginPath(); ctx.ellipse(COIL_CX, y, COIL_RX, COIL_RY, 0, 0, Math.PI); ctx.stroke();
+  }
+  label('코일', COIL_CX - COIL_RX - 34, (COIL_TOP+COIL_BOT)/2, '#555', 15);
+  return frontYs;
+}
+
+function drawMagnet(){
+  const topPole = bottomPole==='N' ? 'S' : 'N';
+  const x = MAG_X - MAG_W/2, y = magY - MAG_H/2;
+  const colN = '#e8453c', colS = '#2b6fd4';
+  // 위 절반
+  ctx.fillStyle = topPole==='N' ? colN : colS;
+  ctx.beginPath(); ctx.roundRect(x, y, MAG_W, MAG_H/2, [8,8,0,0]); ctx.fill();
+  // 아래 절반
+  ctx.fillStyle = bottomPole==='N' ? colN : colS;
+  ctx.beginPath(); ctx.roundRect(x, y+MAG_H/2, MAG_W, MAG_H/2, [0,0,8,8]); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(x, y, MAG_W, MAG_H, 8); ctx.stroke();
+  label(topPole, MAG_X, y + MAG_H/4, '#fff', 26);
+  label(bottomPole, MAG_X, y + MAG_H*3/4, '#fff', 26);
+  label('막대자석', MAG_X + MAG_W/2 + 44, magY - MAG_H/2 + 10, '#555', 14);
+
+  // 운동 방향 화살표 (주황)
+  if(Math.abs(vSm) > 25){
+    const ax = MAG_X - MAG_W/2 - 26;
+    const dir = vSm > 0 ? 1 : -1;
+    arrow(ax, magY - dir*32, ax, magY + dir*32, '#f0a020', 6, 13);
+    label('운동 방향', ax - 8, magY + dir*48, '#d08000', 13, 'right');
+  }
+}
+
+function drawFieldLines(){
+  if(!document.getElementById('showField').checked) return;
+  const p = poleSign();                 // N 아래 = 1
+  const yBot = magY + MAG_H/2, yTop = magY - MAG_H/2;
+  ctx.setLineDash([]);
+  const col = '#a020c0';
+  // 아래쪽 극 ↔ 코일 사이의 자기력선
+  const spread = [-36,-18,0,18,36];
+  for(const dx of spread){
+    const x1 = MAG_X + dx*0.45, y1 = yBot + 4;
+    const x2 = MAG_X + dx,      y2 = Math.min(yBot + 105, COIL_BOT - 15);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(x1,y1);
+    ctx.quadraticCurveTo(MAG_X + dx*0.8, (y1+y2)/2, x2, y2); ctx.stroke();
+    // 화살촉: N극이면 극에서 나가는 방향(아래), S극이면 극으로 들어오는 방향(위)
+    const mx = MAG_X + dx*0.75, my = (y1+y2)/2 + 12;
+    arrowHeadOnPath(mx, my, p>0 ? Math.PI/2 : -Math.PI/2, col, 9);
+  }
+  // 옆으로 도는 큰 자기력선 (자석 아래극 → 위극)
+  for(const s of [-1,1]){
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(MAG_X + s*(MAG_W/2), yBot - 8);
+    ctx.bezierCurveTo(MAG_X + s*115, yBot + 30, MAG_X + s*115, yTop - 30, MAG_X + s*(MAG_W/2), yTop + 8);
+    ctx.stroke();
+    // 옆 곡선의 화살촉 (중간 높이): N이 아래면 아래→위로 돎
+    arrowHeadOnPath(MAG_X + s*112, magY, p>0 ? -Math.PI/2 : Math.PI/2, col, 8);
+  }
+  label('자기장', MAG_X + 150, magY, '#a020c0', 13);
+}
+
+function drawInducedField(topPole){
+  if(!document.getElementById('showInduced').checked) return;
+  if(Math.abs(needle) < 0.06 || !topPole) return;
+  const up = topPole === 'N'; // 코일 위쪽이 N극이면 유도 자기장은 위로 나감
+  const col = '#1a8a3c';
+  ctx.setLineDash([6,5]);
+  for(const dx of [-30,0,30]){
+    const x = COIL_CX + dx;
+    const y1 = COIL_TOP - 6, y2 = COIL_TOP - 50;
+    ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    if(up){ ctx.moveTo(x, y1); ctx.lineTo(x, y2); } else { ctx.moveTo(x, y2); ctx.lineTo(x, y1); }
+    ctx.stroke();
+    arrowHeadOnPath(x, up? y2 : y1, up? -Math.PI/2 : Math.PI/2, col, 9);
+  }
+  ctx.setLineDash([]);
+  // 코일 위쪽에 유도된 극 표시
+  ctx.fillStyle = topPole==='N' ? '#e8453c' : '#2b6fd4';
+  ctx.beginPath(); ctx.arc(COIL_CX + COIL_RX + 26, COIL_TOP, 15, 0, Math.PI*2); ctx.fill();
+  label(topPole, COIL_CX + COIL_RX + 26, COIL_TOP, '#fff', 17);
+  label('코일에 유도된 극', COIL_CX + COIL_RX + 26, COIL_TOP + 28, '#1a8a3c', 12);
+}
+
+function drawWiresAndCurrent(frontYs){
+  // 전선 (빨강 / 검정 리드선 느낌)
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#c03028'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(...wireA[0]); for(let i=1;i<wireA.length;i++) ctx.lineTo(...wireA[i]); ctx.stroke();
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(...wireB[0]); for(let i=1;i<wireB.length;i++) ctx.lineTo(...wireB[i]); ctx.stroke();
+
+  if(!document.getElementById('showCurrent').checked) return;
+  if(Math.abs(needle) < 0.06) return;
+
+  const s = needle > 0 ? 1 : -1;
+  const col = '#d02020';
+  // 움직이는 전류 점 (dotOffset 부호 자체가 흐름 방향)
+  const spacing = 34;
+  for(const [path, L] of [[wireA, lenA],[wireB, lenB]]){
+    for(let d = ((dotOffset % spacing) + spacing) % spacing; d < L; d += spacing){
+      const [x,y] = pointAt(path, d);
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI*2); ctx.fill();
+    }
+    // 전선 위 방향 화살촉 (수평 구간 중앙)
+    const [hx, hy] = pointAt(path, L*0.55);
+    const [hx2] = pointAt(path, L*0.55 + 2*s);
+    arrowHeadOnPath(hx, hy, (hx2-hx)>=0 ? 0 : Math.PI, col, 11);
+  }
+  // 코일 앞면 감긴 선에 전류 방향 화살촉
+  for(const y of frontYs){
+    arrowHeadOnPath(COIL_CX, y + COIL_RY, s>0 ? 0 : Math.PI, col, 10);
+  }
+  label('유도 전류', 128, COIL_BOT + 45, '#d02020', 14);
+}
+
+function drawGalvanometer(){
+  // 몸체
+  ctx.fillStyle = '#e8e2d5'; ctx.strokeStyle = '#8a8272'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(MET_CX-95, MET_CY-88, 190, 176, 14); ctx.fill(); ctx.stroke();
+  // 눈금판
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#999';
+  ctx.beginPath(); ctx.arc(MET_CX, MET_CY, MET_R, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+  // 눈금 (-45° ~ +45°)
+  for(let deg=-45; deg<=45; deg+=15){
+    const a = deg * Math.PI/180;
+    const r1 = deg===0 ? 52 : 58, r2 = 68;
+    ctx.strokeStyle = deg===0 ? '#c03028' : '#555';
+    ctx.lineWidth = deg===0 ? 2.5 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(MET_PIVOT.x + r1*Math.sin(a), MET_PIVOT.y - r1*Math.cos(a));
+    ctx.lineTo(MET_PIVOT.x + r2*Math.sin(a), MET_PIVOT.y - r2*Math.cos(a));
+    ctx.stroke();
+  }
+  label('0', MET_PIVOT.x, MET_PIVOT.y - 44, '#c03028', 13);
+  label('−', MET_PIVOT.x - 52, MET_PIVOT.y - 28, '#555', 15);
+  label('+', MET_PIVOT.x + 52, MET_PIVOT.y - 28, '#555', 15);
+
+  // 바늘
+  const a = needle * 45 * Math.PI/180;
+  ctx.strokeStyle = '#d02020'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(MET_PIVOT.x, MET_PIVOT.y);
+  ctx.lineTo(MET_PIVOT.x + 62*Math.sin(a), MET_PIVOT.y - 62*Math.cos(a));
+  ctx.stroke();
+  ctx.fillStyle = '#333';
+  ctx.beginPath(); ctx.arc(MET_PIVOT.x, MET_PIVOT.y, 6, 0, Math.PI*2); ctx.fill();
+
+  // 단자
+  ctx.fillStyle = '#c03028'; ctx.beginPath(); ctx.arc(600, 368, 7, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#333';    ctx.beginPath(); ctx.arc(680, 368, 7, 0, Math.PI*2); ctx.fill();
+  label('검류계', MET_CX, MET_CY + 110, '#555', 16);
+}
+
+/* ---------- 상태 텍스트 ---------- */
+function updateStatus(topPole){
+  const el = document.getElementById('status');
+  if(Math.abs(needle) < 0.06 || Math.abs(vSm) < 20){
+    if(lastEventText){
+      el.innerHTML = lastEventText + '<hr style="border:none;border-top:1px dashed #bcd;margin:6px 0">현재: 자석 정지 → 자기선속 변화 없음 → <b>유도 전류 0</b>, 바늘은 다시 <b>0</b>으로.';
+    }
+    return;
+  }
+  const approaching = vSm > 0;
+  const dirTxt = needle > 0 ? '오른쪽(+)' : '왼쪽(−)';
+  const poleCls = bottomPole==='N' ? 'red' : 'blue';
+  const topCls = topPole==='N' ? 'red' : 'blue';
+  const fluxTxt = approaching ? '증가' : '감소';
+  const lenzTxt = approaching ? '밀어내는(척력)' : '끌어당기는(인력)';
+  lastEventText =
+    `<b class="${poleCls}">${bottomPole}극</b>을 코일에 <b>${approaching?'가까이':'멀리'}</b> 하는 중<br>` +
+    `→ 코일을 지나는 자기선속 <b class="purple">${fluxTxt}</b><br>` +
+    `→ 렌츠 법칙: 코일 위쪽에 <b class="${topCls}">${topPole}극</b>이 유도되어 자석을 ${lenzTxt} 방향<br>` +
+    `→ <b class="green">유도 자기장</b>이 생기도록 <b class="red">유도 전류</b>가 흐름 → 바늘이 <b>${dirTxt}</b>으로!`;
+  el.innerHTML = lastEventText;
+}
+
+/* ---------- 메인 루프 ---------- */
+function frame(now){
+  const dt = Math.min(0.05, (now - lastT)/1000) || 0.016;
+  lastT = now;
+
+  // 자동 실험 진행
+  if(demo){
+    const t = Math.min(1, (now - demo.t0)/demo.dur);
+    const e = t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; // easeInOutQuad
+    magY = demo.startY + (demo.endY - demo.startY)*e;
+    if(t >= 1) demo = null;
+  }
+
+  // 속도 계산 (px/s, 아래 방향 +)
+  const vRaw = (magY - lastY)/dt;
+  lastY = magY;
+  vSm = vSm*0.75 + vRaw*0.25;
+  if(Math.abs(vSm) < 2) vSm = 0;
+
+  // 검류계 바늘: 유도 기전력 ∝ -(극부호)×(속도)×(근접도)
+  const target = Math.max(-1, Math.min(1, -poleSign() * vSm * proximity() / 380));
+  needle += (target - needle) * 0.18;
+
+  // 전류 점 이동
+  dotOffset += needle * 260 * dt;
+
+  // 코일 위쪽 유도 극 (렌츠 법칙: 가까워지면 같은 극, 멀어지면 반대 극)
+  let topPole = null;
+  if(Math.abs(needle) >= 0.06 && Math.abs(vSm) >= 20){
+    topPole = vSm > 0 ? bottomPole : (bottomPole==='N' ? 'S' : 'N');
+  }
+
+  /* ----- 그리기 ----- */
+  ctx.clearRect(0,0,cv.width,cv.height);
+  // 배경
+  const g = ctx.createLinearGradient(0,0,0,cv.height);
+  g.addColorStop(0,'#fdfefe'); g.addColorStop(1,'#eef4f9');
+  ctx.fillStyle = g; ctx.fillRect(0,0,cv.width,cv.height);
+
+  drawFieldLines();
+  const frontYs = drawCoil();
+  drawWiresAndCurrent(frontYs);
+  drawInducedField(topPole);
+  drawMagnet();
+  drawGalvanometer();
+
+  // 안내 문구
+  ctx.fillStyle = 'rgba(30,111,184,.85)';
+  ctx.font = '13px "Malgun Gothic",sans-serif'; ctx.textAlign='left';
+  ctx.fillText('🖱 자석을 잡고 위·아래로 드래그하세요', 20, 30);
+
+  updateStatus(topPole);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 조작 ---------- */
+function canvasPos(ev){
+  const r = cv.getBoundingClientRect();
+  return { x:(ev.clientX - r.left) * cv.width/r.width, y:(ev.clientY - r.top) * cv.height/r.height };
+}
+cv.addEventListener('pointerdown', ev => {
+  const p = canvasPos(ev);
+  if(Math.abs(p.x - MAG_X) < MAG_W/2 + 22 && Math.abs(p.y - magY) < MAG_H/2 + 22){
+    dragging = true; demo = null; dragOffY = p.y - magY;
+    cv.setPointerCapture(ev.pointerId);
+    cv.style.cursor = 'grabbing';
+  }
+});
+cv.addEventListener('pointermove', ev => {
+  if(!dragging) return;
+  const p = canvasPos(ev);
+  magY = Math.max(MAG_MIN_Y, Math.min(MAG_MAX_Y, p.y - dragOffY));
+});
+function endDrag(){ dragging = false; cv.style.cursor = 'grab'; }
+cv.addEventListener('pointerup', endDrag);
+cv.addEventListener('pointercancel', endDrag);
+
+function runDemo(pole, approach){
+  bottomPole = pole;
+  const near = MAG_MAX_Y, far = MAG_MIN_Y + 20;
+  const startY = approach ? far : near;
+  magY = startY; lastY = startY; vSm = 0;
+  demo = { startY, endY: approach ? near : far, t0: performance.now(), dur: 1400 };
+}
+function flipMagnet(){ bottomPole = bottomPole==='N' ? 'S' : 'N'; }
+function resetSim(){
+  demo = null; bottomPole='N'; magY = 180; lastY = 180; vSm = 0; needle = 0; lastEventText = null;
+  document.getElementById('status').innerHTML =
+    '자석이 정지해 있습니다.<br>자기선속의 변화가 없으므로 유도 전류가 흐르지 않고, 검류계 바늘은 <b>0(가운데)</b>을 가리킵니다.';
+}
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
